@@ -1,0 +1,14 @@
+faster-whisper>=1.0.3
+customtkinter>=5.2.0
+openpyxl>=3.1.0
+opencv-python-headless>=4.8.0
+numpy>=1.24.0
+paddleocr>=2.7.0,<3
+opencc-python-reimplemented>=0.1.7
+imageio-ffmpeg>=0.5.0
+# paddlepaddle: install platform wheel separately (see README)
+# macOS ARM example:
+#   pip install paddlepaddle==3.0.0 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
+# Windows / Linux CPU:
+#   pip install paddlepaddle -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
+pyinstaller>=6.0.0
