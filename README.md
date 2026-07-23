@@ -10,7 +10,7 @@
 
 | 平台 | 文件 |
 |------|------|
-| macOS (Apple Silicon) | `视频文案提取-mac-*.zip` |
+| macOS (Apple Silicon) | `video-copy-extractor-mac-*.zip` |
 | Windows x64 | `视频文案提取-win-*.zip` |
 
 解压后即可使用。首次运行会按所选口播模型联网下载权重（默认 `medium` 约 1.5GB + OCR 约 20MB），之后可离线。
