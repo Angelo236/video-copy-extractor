@@ -14,6 +14,7 @@ hiddenimports = [
     "customtkinter",
     "faster_whisper",
     "paddleocr",
+    "paddle",
     "openpyxl",
     "cv2",
     "imageio_ffmpeg",
@@ -29,8 +30,10 @@ if ffmpeg_dir.is_dir():
         if p.is_file():
             binaries.append((str(p), "ffmpeg"))
 
-# Collect packages that ship data/binaries
-for pkg in ("imageio_ffmpeg", "customtkinter", "paddleocr", "faster_whisper"):
+# Collect packages that ship data/binaries.
+# UPX is disabled below: it often corrupts native libs used by paddle/OCR.
+# Cython Utility/*.cpp is required when paddle pulls setuptools.build_ext.
+for pkg in ("imageio_ffmpeg", "customtkinter", "paddleocr", "faster_whisper", "Cython"):
     try:
         pkg_datas, pkg_binaries, pkg_hidden = collect_all(pkg)
         datas += pkg_datas
@@ -41,6 +44,10 @@ for pkg in ("imageio_ffmpeg", "customtkinter", "paddleocr", "faster_whisper"):
 
 try:
     datas += collect_data_files("opencc")
+except Exception:
+    pass
+try:
+    datas += collect_data_files("Cython")
 except Exception:
     pass
 
@@ -61,12 +68,15 @@ a = Analysis(
     ],
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=[str(root / "build" / "rthook_paddle_site.py")],
     excludes=[],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,
-    noarchive=False,
+    # Keep modules as loose files instead of PYZ zlib archive.
+    # Avoids "Error -3 while decompressing data: incorrect header check"
+    # seen when importing paddleocr from a corrupted PYZ in the .app bundle.
+    noarchive=True,
 )
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
@@ -80,7 +90,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
     disable_windowed_traceback=False,
     argv_emulation=False,
@@ -95,7 +105,7 @@ coll = COLLECT(
     a.zipfiles,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name="视频文案提取",
 )

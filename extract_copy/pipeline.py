@@ -62,7 +62,12 @@ def ensure_models(
     if on_download_progress:
         # OCR has no byte-level progress; park bar near complete while loading.
         on_download_progress(0.95, "准备花字 OCR 模型…")
-    ocr.preload(on_progress=on_progress)
+    try:
+        ocr.preload(on_progress=on_progress)
+    except Exception as e:
+        # Don't block speech extraction if OCR fails to init in a bad pack.
+        if on_progress:
+            on_progress(f"花字 OCR 暂不可用：{e}")
     if on_download_progress:
         on_download_progress(1.0, "识别模型已就绪")
 

@@ -32,6 +32,9 @@ def get_ocr(*, on_progress: ProgressMessageCallback | None = None):
         else:
             on_progress("首次下载花字 OCR 模型（约 20MB）…")
 
+    # Frozen apps: paddle joins site.USER_SITE which is often None.
+    _ensure_paddle_site()
+
     from paddleocr import PaddleOCR
 
     kwargs = dict(use_angle_cls=True, lang="ch", show_log=False)
@@ -42,6 +45,39 @@ def get_ocr(*, on_progress: ProgressMessageCallback | None = None):
     if on_progress:
         on_progress("花字 OCR 模型已就绪")
     return _ocr
+
+
+def _ensure_paddle_site() -> None:
+    """Avoid paddle crash when site.USER_SITE is None under PyInstaller."""
+    import site
+    import sys
+    from pathlib import Path
+
+    if not getattr(sys, "frozen", False):
+        return
+
+    bases: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        bases.append(Path(meipass))
+    exe = Path(sys.executable).resolve()
+    bases.append(exe.parent)
+    if exe.parent.name == "MacOS":
+        contents = exe.parent.parent
+        bases.extend(
+            [contents / "Frameworks", contents / "Resources", contents / "MacOS"]
+        )
+
+    for base in bases:
+        try:
+            if (base / "paddle" / "libs").is_dir():
+                site.USER_SITE = str(base)
+                return
+        except OSError:
+            continue
+
+    if not getattr(site, "USER_SITE", None):
+        site.USER_SITE = str(meipass or Path(sys.executable).resolve().parent)
 
 
 def preload(*, on_progress: ProgressMessageCallback | None = None) -> None:
