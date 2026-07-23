@@ -11,10 +11,14 @@ import customtkinter as ctk
 
 from . import APP_NAME, __version__
 from .checks import (
+    DEFAULT_WHISPER_MODEL,
+    WHISPER_MODEL_CHOICES,
+    WHISPER_MODEL_SIZE_HINT,
     check_ffmpeg,
     first_run_model_notice,
     format_blocking_summary,
     run_startup_checks,
+    whisper_model_tip,
 )
 from .media import default_output_dir
 from .pipeline import VideoResult, process_batch
@@ -64,6 +68,8 @@ class App(ctk.CTk):
         self.fmt_txt = ctk.BooleanVar(value=False)
         self.fmt_json = ctk.BooleanVar(value=False)
         self.fmt_csv = ctk.BooleanVar(value=False)
+        self.model_size = ctk.StringVar(value=DEFAULT_WHISPER_MODEL)
+        self.model_tip = ctk.StringVar(value=whisper_model_tip(DEFAULT_WHISPER_MODEL))
         self.status_text = ctk.StringVar(value="就绪")
         self.progress_value = ctk.DoubleVar(value=0.0)
 
@@ -72,6 +78,7 @@ class App(ctk.CTk):
         self._worker: threading.Thread | None = None
         self._stop = False
         self._ffmpeg_ok = True
+        self._downloading = False
         self._selected_index: int | None = None
         self._list_buttons: list[ctk.CTkButton] = []
 
@@ -79,7 +86,7 @@ class App(ctk.CTk):
         self.after(200, self._startup_checks)
 
     def _startup_checks(self) -> None:
-        items = run_startup_checks()
+        items = run_startup_checks(model_size=self.model_size.get())
         blocked = format_blocking_summary(items)
         if blocked:
             self._ffmpeg_ok = False
@@ -96,16 +103,22 @@ class App(ctk.CTk):
         self.start_btn.configure(state="normal")
         notice = first_run_model_notice(items)
         if notice:
-            self.status_text.set("首次使用需联网下载模型（约 0.5GB）")
+            hint = WHISPER_MODEL_SIZE_HINT.get(self.model_size.get(), "")
+            self.status_text.set(
+                f"首次使用需联网下载模型（当前 {self.model_size.get()} {hint}）"
+            )
             messagebox.showinfo(
                 f"{APP_NAME} — 首次使用提示",
                 "说明：\n"
                 "· 本软件已自带运行环境，一般不必再安装 Python / 依赖。\n"
-                "· 首次识别需联网自动下载模型（约 0.5GB），之后可离线。\n\n"
+                "· 口播模型按你选择的大小首次联网下载，之后可离线。\n"
+                "· 换用更大模型时会再下载对应体积。\n\n"
                 + notice,
             )
         else:
-            self.status_text.set("环境就绪 · 选择视频后开始提取")
+            self.status_text.set(
+                f"环境就绪 · Whisper {self.model_size.get()} · 选择视频后开始提取"
+            )
 
     def _build(self) -> None:
         # —— Header ——
@@ -203,7 +216,7 @@ class App(ctk.CTk):
             cpad, text="导出格式", font=_font(12), text_color=C_MUTED, anchor="w"
         ).grid(row=4, column=0, sticky="w", pady=(4, 0))
         fmt_row = ctk.CTkFrame(cpad, fg_color="transparent")
-        fmt_row.grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 12))
+        fmt_row.grid(row=5, column=0, columnspan=3, sticky="w", pady=(4, 10))
         for text, var in (
             ("Excel", self.fmt_xlsx),
             ("文本 TXT", self.fmt_txt),
@@ -222,9 +235,50 @@ class App(ctk.CTk):
                 checkmark_color="#FFFFFF",
             ).pack(side="left", padx=(0, 18))
 
+        # Whisper model
+        ctk.CTkLabel(
+            cpad, text="口播模型", font=_font(12), text_color=C_MUTED, anchor="w"
+        ).grid(row=6, column=0, sticky="w", pady=(2, 0))
+        model_row = ctk.CTkFrame(cpad, fg_color="transparent")
+        model_row.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(4, 12))
+        self.model_menu = ctk.CTkOptionMenu(
+            model_row,
+            variable=self.model_size,
+            values=list(WHISPER_MODEL_CHOICES),
+            command=self._on_model_changed,
+            width=140,
+            height=34,
+            corner_radius=8,
+            font=_font(13),
+            fg_color=C_SURFACE_2,
+            button_color=C_GHOST,
+            button_hover_color=C_GHOST_HOVER,
+            text_color=C_INK,
+            dropdown_fg_color=C_SURFACE_2,
+            dropdown_hover_color=C_ACCENT_SOFT,
+            dropdown_text_color=C_INK,
+        )
+        self.model_menu.pack(side="left")
+        tip_col = ctk.CTkFrame(model_row, fg_color="transparent")
+        tip_col.pack(side="left", fill="x", expand=True, padx=(12, 0))
+        ctk.CTkLabel(
+            tip_col,
+            textvariable=self.model_tip,
+            font=_font(12),
+            text_color=C_ACCENT,
+            anchor="w",
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            tip_col,
+            text="首次选用会联网下载并缓存 · 越大越准越慢",
+            font=_font(11),
+            text_color=C_MUTED,
+            anchor="w",
+        ).pack(anchor="w", pady=(2, 0))
+
         # Actions
         act = ctk.CTkFrame(cpad, fg_color="transparent")
-        act.grid(row=6, column=0, columnspan=3, sticky="ew")
+        act.grid(row=8, column=0, columnspan=3, sticky="ew")
         self.start_btn = ctk.CTkButton(
             act,
             text="开始提取",
@@ -269,7 +323,7 @@ class App(ctk.CTk):
 
         # Progress
         prog_wrap = ctk.CTkFrame(cpad, fg_color="transparent")
-        prog_wrap.grid(row=7, column=0, columnspan=3, sticky="ew", pady=(14, 0))
+        prog_wrap.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(14, 0))
         self.progress = ctk.CTkProgressBar(
             prog_wrap,
             height=6,
@@ -402,6 +456,26 @@ class App(ctk.CTk):
             formats.append("csv")
         return formats
 
+    def _on_model_changed(self, _value: str | None = None) -> None:
+        # Quiet re-check: update status only, avoid popup spam on every switch.
+        model = self.model_size.get()
+        self.model_tip.set(whisper_model_tip(model))
+        items = run_startup_checks(model_size=model)
+        blocked = format_blocking_summary(items)
+        if blocked:
+            self._ffmpeg_ok = False
+            self.start_btn.configure(state="disabled")
+            self.status_text.set("环境检查未通过：缺少 ffmpeg")
+            return
+        self._ffmpeg_ok = True
+        self.start_btn.configure(state="normal")
+        notice = first_run_model_notice(items)
+        hint = WHISPER_MODEL_SIZE_HINT.get(model, "")
+        if notice:
+            self.status_text.set(f"已选 {model}（{hint}）· 首次使用需联网下载")
+        else:
+            self.status_text.set(f"环境就绪 · Whisper {model} · 选择视频后开始提取")
+
     def _pick_file(self) -> None:
         path = filedialog.askopenfilename(
             title="选择视频",
@@ -434,13 +508,16 @@ class App(ctk.CTk):
             self.start_btn.configure(state="disabled")
             return
 
-        items = run_startup_checks()
+        items = run_startup_checks(model_size=self.model_size.get())
         notice = first_run_model_notice(items)
         if notice:
+            model = self.model_size.get()
+            hint = WHISPER_MODEL_SIZE_HINT.get(model, "")
             ok = messagebox.askokcancel(
                 f"{APP_NAME} — 需要下载模型",
-                "首次提取需要联网下载识别模型（约 0.5GB）。\n"
-                "下载由软件自动完成，无需安装 Python。\n\n"
+                f"当前口播模型：{model}（{hint}）\n\n"
+                "首次使用该模型需要联网下载；下载由软件自动完成，"
+                "无需安装 Python。换其他模型时会再下载对应体积。\n\n"
                 "确认网络正常后点「确定」继续；点「取消」则暂不开始。",
             )
             if not ok:
@@ -455,14 +532,17 @@ class App(ctk.CTk):
             messagebox.showwarning(APP_NAME, "请至少勾选一种导出格式。")
             return
         out = Path(self.output_path.get().strip() or str(default_output_dir()))
+        model_size = self.model_size.get()
         self.start_btn.configure(state="disabled")
         self.open_btn.configure(state="disabled")
+        self.model_menu.configure(state="disabled")
         self._results.clear()
         self._clear_list()
         self.speech_box.delete("1.0", "end")
         self.overlay_box.delete("1.0", "end")
         self.progress.set(0)
-        self.status_text.set("准备中…")
+        self._downloading = True
+        self.status_text.set(f"准备中…（Whisper {model_size}）")
 
         def work() -> None:
             try:
@@ -470,14 +550,21 @@ class App(ctk.CTk):
                     Path(inp),
                     output_dir=out,
                     formats=formats,
+                    model_size=model_size,
                     on_item_start=lambda i, t, p: self.after(
-                        0, lambda: self._on_start_item(i, t, p)
+                        0, lambda i=i, t=t, p=p: self._on_start_item(i, t, p)
                     ),
                     on_item_done=lambda i, t, r: self.after(
-                        0, lambda: self._on_done_item(i, t, r)
+                        0, lambda i=i, t=t, r=r: self._on_done_item(i, t, r)
                     ),
                     on_progress=lambda msg: self.after(
-                        0, lambda: self.status_text.set(msg)
+                        0, lambda msg=msg: self._on_status(msg)
+                    ),
+                    on_download_progress=lambda frac, msg: self.after(
+                        0,
+                        lambda frac=frac, msg=msg: self._on_download_progress(
+                            frac, msg
+                        ),
                     ),
                 )
                 self.after(0, lambda: self._on_finished(results, batch_dir, written))
@@ -491,11 +578,22 @@ class App(ctk.CTk):
         self._worker = threading.Thread(target=work, daemon=True)
         self._worker.start()
 
+    def _on_status(self, msg: str) -> None:
+        self.status_text.set(msg)
+
+    def _on_download_progress(self, frac: float, msg: str) -> None:
+        self._downloading = True
+        self.progress.set(max(0.0, min(1.0, float(frac))))
+        self.status_text.set(msg)
+
     def _on_start_item(self, i: int, total: int, path: Path) -> None:
+        if self._downloading:
+            self._downloading = False
         self.progress.set((i - 1) / max(total, 1))
         self.status_text.set(f"[{i}/{total}] {path.name}")
 
     def _on_done_item(self, i: int, total: int, result: VideoResult) -> None:
+        self._downloading = False
         self._results.append(result)
         self._add_list_item(len(self._results) - 1, result)
         self.progress.set(i / max(total, 1))
@@ -507,8 +605,10 @@ class App(ctk.CTk):
     ) -> None:
         self._results = results
         self._batch_dir = batch_dir
+        self._downloading = False
         self.start_btn.configure(state="normal")
         self.open_btn.configure(state="normal")
+        self.model_menu.configure(state="normal")
         self.progress.set(1)
         names = ", ".join(p.name for p in written) if written else "（无文件）"
         ok = sum(1 for r in results if r.status == "ok")
@@ -521,7 +621,9 @@ class App(ctk.CTk):
             self._show_result(0)
 
     def _on_failed_friendly(self, err: str) -> None:
+        self._downloading = False
         self.start_btn.configure(state="normal")
+        self.model_menu.configure(state="normal")
         self.status_text.set("失败：缺少组件")
         if "ffmpeg" in err.lower() or "ffprobe" in err.lower():
             messagebox.showerror(
@@ -532,16 +634,20 @@ class App(ctk.CTk):
             messagebox.showerror(APP_NAME, err[:800])
 
     def _on_failed(self, err: str) -> None:
+        self._downloading = False
         self.start_btn.configure(state="normal")
+        self.model_menu.configure(state="normal")
         self.status_text.set("失败")
         low = err.lower()
         if any(
             k in low
             for k in ("huggingface", "connection", "timed out", "urlopen", "offline")
         ):
+            model = self.model_size.get()
+            hint = WHISPER_MODEL_SIZE_HINT.get(model, "")
             messagebox.showerror(
                 f"{APP_NAME} — 模型下载失败",
-                "首次使用需要联网下载识别模型（约 0.5GB）。\n\n"
+                f"首次使用口播模型 {model}（{hint}）需要联网下载。\n\n"
                 "请检查网络后重试。若公司网络有拦截，可换手机热点再试一次。\n\n"
                 f"技术信息：\n{err[:500]}",
             )

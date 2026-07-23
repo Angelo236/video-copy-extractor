@@ -33,8 +33,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--model",
-        default="small",
-        help="Whisper 模型大小，默认 small",
+        default="medium",
+        choices=["small", "medium", "large-v3"],
+        help="Whisper 模型大小：small / medium / large-v3，默认 medium",
     )
     args = parser.parse_args(argv)
 
@@ -53,12 +54,17 @@ def main(argv: list[str] | None = None) -> int:
     def on_progress(msg: str) -> None:
         print(msg, flush=True)
 
+    def on_download(frac: float, msg: str) -> None:
+        pct = int(max(0.0, min(1.0, frac)) * 100)
+        print(f"[下载 {pct:3d}%] {msg}", flush=True)
+
     results, batch_dir, written = process_batch(
         input_path,
         output_dir=output,
         formats=formats,
         model_size=args.model,
         on_progress=on_progress,
+        on_download_progress=on_download,
     )
     ok = sum(1 for r in results if r.status == "ok")
     print(f"完成：{ok}/{len(results)} 成功")

@@ -23,6 +23,7 @@ from .ocr import OverlayItem
 
 
 ProgressCallback = Callable[[str], None]
+DownloadProgressCallback = Callable[[float, str], None]
 
 
 @dataclass
@@ -38,12 +39,40 @@ class VideoResult:
     error: str = ""
 
 
+def ensure_models(
+    model_size: str = "medium",
+    *,
+    on_progress: ProgressCallback | None = None,
+    on_download_progress: DownloadProgressCallback | None = None,
+) -> None:
+    """Download/load Whisper + OCR once before batch processing."""
+
+    def _dl(frac: float, msg: str) -> None:
+        if on_download_progress:
+            on_download_progress(frac, msg)
+        elif on_progress:
+            on_progress(msg)
+
+    if on_progress:
+        on_progress(f"准备口播模型 {model_size}…")
+    asr.preload(model_size, on_download_progress=_dl)
+
+    if on_progress:
+        on_progress("准备花字 OCR 模型…")
+    if on_download_progress:
+        # OCR has no byte-level progress; park bar near complete while loading.
+        on_download_progress(0.95, "准备花字 OCR 模型…")
+    ocr.preload(on_progress=on_progress)
+    if on_download_progress:
+        on_download_progress(1.0, "识别模型已就绪")
+
+
 def process_video(
     video_path: Path,
     *,
     root: Path | None = None,
     work_dir: Path | None = None,
-    model_size: str = "small",
+    model_size: str = "medium",
     frame_fps: float = 1.0,
     do_speech: bool = True,
     do_ocr: bool = True,
@@ -115,11 +144,12 @@ def process_batch(
     *,
     output_dir: Path | None = None,
     formats: list[str] | None = None,
-    model_size: str = "small",
+    model_size: str = "medium",
     frame_fps: float = 1.0,
     on_item_start: Callable[[int, int, Path], None] | None = None,
     on_item_done: Callable[[int, int, VideoResult], None] | None = None,
     on_progress: ProgressCallback | None = None,
+    on_download_progress: DownloadProgressCallback | None = None,
 ) -> tuple[list[VideoResult], Path, list[Path]]:
     """Process all videos under input_path; export selected formats.
 
@@ -133,6 +163,12 @@ def process_batch(
     source_name = input_path.name if input_path.exists() else "batch"
     batch_dir = make_batch_dir(output_dir, source_name=source_name)
     formats = formats or ["xlsx"]
+
+    ensure_models(
+        model_size,
+        on_progress=on_progress,
+        on_download_progress=on_download_progress,
+    )
 
     results: list[VideoResult] = []
     total = len(videos)

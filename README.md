@@ -13,13 +13,13 @@
 | macOS (Apple Silicon) | `视频文案提取-mac-*.zip` |
 | Windows x64 | `视频文案提取-win-*.zip` |
 
-解压后即可使用。首次运行需联网下载识别模型（约 0.5GB），之后可离线。
+解压后即可使用。首次运行会按所选口播模型联网下载权重（默认 `medium` 约 1.5GB + OCR 约 20MB），之后可离线。
 
 ## 技术方案
 
 | 通道 | 方案 | 说明 |
 |------|------|------|
-| 口播 | faster-whisper `small` | 输出统一为简体中文 |
+| 口播 | faster-whisper（可选 `small` / `medium` / `large-v3`） | 默认 `medium`，输出统一为简体中文 |
 | 花字 | PaddleOCR | 抽帧 OCR，自动去重合并 |
 | 媒体处理 | ffmpeg | 发行包内置独立二进制 |
 
@@ -27,6 +27,7 @@
 
 - 选择单个视频或整个文件夹批量处理
 - 双通道提取：语音转写 + 屏幕文字 OCR，界面分区预览、一键复制
+- 可选口播模型大小：越大越准越慢；首次选用会自动下载并缓存
 - 导出格式可选（可多选）：Excel / TXT / JSON / CSV
 - 批量结果写入汇总文件，不按视频拆分目录
 - 启动时环境自检；缺少组件或首次需下载模型时给出提示
@@ -57,7 +58,7 @@ pip install -r requirements.txt
 pip install paddlepaddle==3.0.0 -i https://www.paddlepaddle.org.cn/packages/stable/cpu/
 ```
 
-首次识别会自动下载模型（Whisper `small` 约 480MB + OCR 约 20MB），之后可离线使用。
+首次识别会自动下载所选 Whisper 模型（默认 `medium` 约 1.5GB）与 OCR（约 20MB），之后可离线使用。换用其他口播模型时会再下载对应体积。
 
 ### 图形界面
 
@@ -66,21 +67,21 @@ python -m extract_copy
 ```
 
 1. 选择视频文件或文件夹，指定输出目录
-2. 勾选导出格式（默认 Excel）
+2. 勾选导出格式（默认 Excel），并选择口播模型（默认 `medium`）
 3. 点击「开始提取」
 4. 在列表中查看口播 / 花字，或打开结果目录
 
 ### 命令行
 
 ```bash
-python -m extract_copy <视频或目录> -o <输出根目录> --format xlsx --format txt
+python -m extract_copy <视频或目录> -o <输出根目录> --format xlsx --format txt --model medium
 ```
 
 | 参数 | 说明 |
 |------|------|
 | `-o` / `--output` | 输出根目录（其下自动创建带时间戳的批次目录） |
 | `--format` | `xlsx` / `txt` / `json` / `csv`，可多次指定 |
-| `--model` | Whisper 模型大小，默认 `small` |
+| `--model` | Whisper 模型：`small` / `medium` / `large-v3`，默认 `medium` |
 | `--gui` | 强制打开图形界面 |
 
 ## 导出说明
@@ -119,7 +120,7 @@ scripts\package_win.bat
 
 - macOS 未签名应用若打不开，可在终端执行：`xattr -cr /Applications/视频文案提取.app`
 - Windows 可能出现 SmartScreen 提示，选择仍要运行即可
-- 首次在目标机器上使用仍需联网下载识别模型
+- 首次在目标机器上使用仍需联网下载所选识别模型
 
 ## 目录结构
 
@@ -137,8 +138,11 @@ run_app.py        # PyInstaller 入口
 **口播、花字都是空的，状态列报 VAD 模型错误**  
 说明安装包不完整，请更新到最新 Release，或从源码重新打包（需包含 `faster_whisper` 的 VAD 模型文件）。
 
-**首次运行很慢**  
-正在下载 Whisper 与 OCR 模型，属正常现象，下载一次后本地缓存可离线使用。
+**首次运行很慢 / 换模型后又在下载**  
+正在下载当前所选 Whisper 模型与 OCR。`small` / `medium` / `large-v3` 各自独立缓存；换更大模型会再下一次，下载后可离线使用。
+
+**口播不够准**  
+在界面把口播模型调到 `medium`（默认）或 `large-v3`；越大越准，也越慢。
 
 ## 贡献
 

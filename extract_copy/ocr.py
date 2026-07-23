@@ -5,8 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import Callable
 
 _ocr = None
+
+ProgressMessageCallback = Callable[[str], None]
 
 
 @dataclass
@@ -16,10 +19,19 @@ class OverlayItem:
     confidence: float = 0.0
 
 
-def get_ocr():
+def get_ocr(*, on_progress: ProgressMessageCallback | None = None):
     global _ocr
     if _ocr is not None:
         return _ocr
+
+    from .checks import paddleocr_cache_ready
+
+    if on_progress:
+        if paddleocr_cache_ready():
+            on_progress("加载花字 OCR 模型…")
+        else:
+            on_progress("首次下载花字 OCR 模型（约 20MB）…")
+
     from paddleocr import PaddleOCR
 
     kwargs = dict(use_angle_cls=True, lang="ch", show_log=False)
@@ -27,11 +39,13 @@ def get_ocr():
         _ocr = PaddleOCR(**kwargs)
     except TypeError:
         _ocr = PaddleOCR(use_angle_cls=True, lang="ch")
+    if on_progress:
+        on_progress("花字 OCR 模型已就绪")
     return _ocr
 
 
-def preload() -> None:
-    get_ocr()
+def preload(*, on_progress: ProgressMessageCallback | None = None) -> None:
+    get_ocr(on_progress=on_progress)
 
 
 def _similar(a: str, b: str) -> float:
